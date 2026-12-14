@@ -27,6 +27,9 @@ pub struct Overrides {
     pub sit_to: Option<f32>,
     /// landing impact this frame (1 = a normal jump), pushes the chair he sits on
     pub impact: f32,
+    /// extra body tilt: + = leans forward (toward the camera) / + = rolls to his left (dance)
+    pub body_pitch: f32,
+    pub body_roll: f32,
 }
 
 impl Default for Overrides {
@@ -34,7 +37,7 @@ impl Default for Overrides {
         Self {
             mouth: None, head_pitch: 0.0, head_yaw: 0.0, lift: 0.0, shake: 0.0, squash: 0.0,
             eye_scale: 1.0, swirl: 0.0, handle: 0.0, blink: None, look: None, flip: 0.0,
-            flip_lift: 0.0, spin: 0.0, sit_to: None, impact: 0.0,
+            flip_lift: 0.0, spin: 0.0, sit_to: None, impact: 0.0, body_pitch: 0.0, body_roll: 0.0,
         }
     }
 }
@@ -72,6 +75,8 @@ pub enum Kind {
     No,
     Sit,
     Stand,
+    /// "Dança do gato": claps, opens up grinning (x3), hunches rubbing, leans to the camera
+    Danca,
 }
 
 impl Kind {
@@ -86,6 +91,7 @@ impl Kind {
             "no" => Kind::No,
             "sit" => Kind::Sit,
             "stand" => Kind::Stand,
+            "danca" | "dance" => Kind::Danca,
             _ => return None,
         })
     }
@@ -99,6 +105,7 @@ impl Kind {
             Kind::Jump => 1.0,
             Kind::No => 1.1,
             Kind::Sit | Kind::Stand => 0.9,
+            Kind::Danca => DANCA_DUR,
         }
     }
 }
@@ -111,12 +118,74 @@ pub struct Action {
     flag_b: bool, // dripped / landed
     /// seconds the timeline was held (paper: keeps streaming while a flush gurgles / spews, max HOLD_MAX)
     hold: f32,
+    /// claps already played (dance)
+    beat: usize,
 }
 const HOLD_MAX: f32 = 3.0;
 
+/* Dança do gato (mirror of web/src/anim/actions.js 'danca'; timings from the reference clip):
+   claps at the chest / opens up grinning, three times -> hunches, "rubbing hands" -> leans to the camera. */
+pub const DANCA_DUR: f32 = 6.9;
+/// the lid claps shut on each beat
+pub const DANCA_CLAPS: [f32; 6] = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
+/// "arms open" windows (start, end, side)
+pub const DANCA_OPEN: [(f32, f32, f32); 3] = [(0.6, 1.0, 1.0), (1.55, 1.9, -1.0), (2.35, 2.62, 1.0)];
+
+fn bump(a: f32, b: f32, t: f32) -> f32 {
+    smooth(a - 0.08, a + 0.06, t) * (1.0 - smooth(b - 0.06, b + 0.08, t))
+}
+
+fn danca(t: f32, o: &mut Overrides) {
+    // 1) claps + opens (0 .. 2.7 s)
+    let (mut open, mut side) = (0.0f32, 0.0f32);
+    for &(a, b, s) in DANCA_OPEN.iter() {
+        let k = bump(a, b, t);
+        if k > open {
+            open = k;
+            side = s;
+        }
+    }
+    let near = DANCA_CLAPS.iter().map(|c| (t - c).abs()).fold(f32::MAX, f32::min);
+    let clap = (1.0 - smooth(0.0, 0.1, near)) * (1.0 - smooth(2.4, 2.6, t));
+    let groove = 1.0 - smooth(2.6, 3.0, t);
+    let lid = 0.32 * smooth(0.0, 0.11, near) * groove;
+    o.mouth = Some(lid * (1.0 - open) + 0.85 * open);
+    o.squash = -0.05 * clap + 0.05 * open;
+    o.lift = 0.04 * open;
+    o.head_pitch = 0.07 * clap - 0.14 * open;
+    o.head_yaw = 0.1 * side * open;
+    o.body_roll = 0.07 * side * open;
+    o.eye_scale = 1.0 + 0.18 * open;
+    o.look = Some((0.0, 0.1 + 0.15 * open));
+    // 2) hunched, rubbing the hands, eyes up at the camera (2.6 .. 5.1 s)
+    let hunch = smooth(2.55, 3.0, t) * (1.0 - smooth(4.9, 5.4, t));
+    if hunch > 0.0 {
+        let deep = 1.0 - smooth(3.5, 3.9, t); // head deep down first, then peeks up
+        let rub = (t * PI * 2.0 * 5.0).sin();
+        o.mouth = Some(o.mouth.unwrap_or(0.0) * (1.0 - hunch));
+        o.squash += -0.09 * hunch;
+        o.head_pitch += hunch * (0.2 + 0.14 * deep);
+        o.head_yaw += hunch * 0.04 * rub;
+        o.body_roll += hunch * 0.035 * (t * PI * 2.0 * 2.5).sin();
+        o.shake = 0.1 * hunch;
+        o.look = Some((0.08 * (t * 1.7).sin() * hunch, 0.1 + 0.05 * hunch));
+    }
+    // 3) leans to the camera, as if reaching for it (5.0 .. 6.9 s)
+    let reach = smooth(5.0, 5.7, t) * (1.0 - smooth(6.45, 6.9, t));
+    if reach > 0.0 {
+        o.body_pitch = 0.3 * reach;
+        o.head_pitch += -0.16 * reach;
+        o.squash += 0.04 * reach;
+        o.lift += 0.02 * reach;
+        o.eye_scale += 0.25 * reach;
+        o.mouth = Some(o.mouth.unwrap_or(0.0) * (1.0 - reach) + 0.12 * reach);
+        o.look = Some((0.0, 0.05 * reach + o.look.map_or(0.0, |l| l.1) * (1.0 - reach)));
+    }
+}
+
 impl Action {
     pub fn new(kind: Kind) -> Self {
-        Self { kind, t: 0.0, flag_a: false, flag_b: false, hold: 0.0 }
+        Self { kind, t: 0.0, flag_a: false, flag_b: false, hold: 0.0, beat: 0 }
     }
 
     pub fn start(&mut self, fx: &mut Fx) {
@@ -125,7 +194,7 @@ impl Action {
             Kind::Paper => fx.emit("paper"),
             Kind::Gargle => fx.emit("gargle"),
             Kind::Backflip | Kind::Jump | Kind::Sit | Kind::Stand => fx.emit("boing"),
-            Kind::Blink | Kind::No => {}
+            Kind::Blink | Kind::No | Kind::Danca => {}
         }
     }
 
@@ -284,6 +353,13 @@ impl Action {
                     }
                     o.squash = -0.1 * (1.0 - smooth(0.62, 0.9, t));
                 }
+            }
+            Kind::Danca => {
+                while self.beat < DANCA_CLAPS.len() && t >= DANCA_CLAPS[self.beat] {
+                    self.beat += 1;
+                    fx.emit("clack:7");
+                }
+                danca(t, o);
             }
         }
     }

@@ -1090,12 +1090,12 @@ impl Rig {
         let s = &mut self.s;
         // body turns first part of the way, the head does the rest (lags via springs)
         s.yaw.target = lx * my * BODY_YAW_SHARE;
-        s.pitch.target = -ly * mp * BODY_PITCH_SHARE * tilt;
+        s.pitch.target = -ly * mp * BODY_PITCH_SHARE * tilt + o.body_pitch * tilt;
         s.h_yaw.target = lx * my * (1.0 - BODY_YAW_SHARE) + o.head_yaw;
         s.h_pitch.target = -ly * mp * (1.0 - BODY_PITCH_SHARE * tilt) + o.head_pitch;
         // near the extremes he leans / tilts toward the side he looks at
         let side = crate::util::smooth(0.55, 1.0, lx.abs()) * lx.signum();
-        s.lean.target = -side * 0.07 * tilt;
+        s.lean.target = -side * 0.07 * tilt + o.body_roll * tilt;
         s.h_roll.target = -lx * 0.06 - side * 0.05;
         s.lid.target = if full { 1.45 } else { (rest + m.open * 0.9 + m.round * 0.12 + m.sib * 0.04 + m.upper_raise * 0.06).max(0.0) };
         s.smile.target = m.wide * 0.9 - m.round * 0.3;
@@ -1583,11 +1583,37 @@ mod tests {
     }
 
     #[test]
+    fn danca_claps_opens_hunches_and_leans_to_the_camera() {
+        let mut r = Rig::new(3);
+        assert!(r.play("danca"));
+        let at = |r: &mut Rig, t: f32, done: &mut f32| {
+            let n = ((t - *done) / DT).round() as usize;
+            run(r, n, (0.0, 0.0), Mouth::default());
+            *done += n as f32 * DT;
+        };
+        let mut done = 0.0;
+        at(&mut r, 0.85, &mut done); // 1st "arms open": lid wide open (grin), leans to a side
+        assert!(r.s.lid.x > 0.6, "grin {}", r.s.lid.x);
+        assert!(r.s.lean.x.abs() > 0.03, "sways {}", r.s.lean.x);
+        at(&mut r, 1.25, &mut done); // clapping: lid nearly shut
+        assert!(r.s.lid.x < 0.35, "clap {}", r.s.lid.x);
+        at(&mut r, 3.4, &mut done); // hunched, head down
+        assert!(r.s.squash.x < -0.05 && r.s.h_pitch.x > 0.1, "hunch {} {}", r.s.squash.x, r.s.h_pitch.x);
+        at(&mut r, 6.0, &mut done); // leans toward the camera
+        assert!(r.s.pitch.x > 0.2, "reach {}", r.s.pitch.x);
+        at(&mut r, 7.6, &mut done);
+        assert!(!r.is_playing());
+        assert!(r.pose().iter().all(|x| x.is_finite()));
+        let claps = r.drain_events().iter().filter(|e| *e == "clack:7").count();
+        assert_eq!(claps, crate::actions::DANCA_CLAPS.len());
+    }
+
+    #[test]
     fn every_action_runs_and_ends() {
         let mut r = Rig::new(9);
-        for a in ["flush", "paper", "jump", "backflip", "no", "gargle", "blink"] {
+        for a in ["flush", "paper", "jump", "backflip", "no", "gargle", "blink", "danca"] {
             assert!(r.play(a));
-            run(&mut r, 360, (0.3, 0.1), Mouth::default());
+            run(&mut r, 450, (0.3, 0.1), Mouth::default());
             assert!(!r.is_playing(), "{a} finished");
             assert!(r.pose().iter().all(|x| x.is_finite()), "{a} finite");
         }

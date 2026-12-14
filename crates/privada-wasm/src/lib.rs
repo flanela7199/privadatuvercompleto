@@ -103,7 +103,7 @@ impl Rig {
         let (d, s) = self.inner.seat_front();
         vec![d, s]
     }
-    /// flush | paper | jump | backflip | no | gargle | blink | sit | stand
+    /// flush | paper | jump | backflip | no | gargle | blink | sit | stand | danca
     pub fn play(&mut self, name: &str) -> bool {
         self.inner.play(name)
     }

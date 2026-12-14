@@ -85,7 +85,7 @@ document.querySelectorAll('[data-vis]').forEach((b) => (b.onclick = () => fake.h
 $('say').onclick = () => fake.say($('sayText').value || 'Olá Flanela! Eu sou a privada!');
 $('sayText').onkeydown = (e) => { if (e.key === 'Enter') { fake.say(e.target.value); e.stopPropagation(); } };
 $('rest').oninput = (e) => { tuber.restOpen = +e.target.value; };
-const KEYS = { f: 'flush', p: 'paper', j: 'jump', n: 'no', b: 'blink', g: 'gargle', k: 'backflip' };
+const KEYS = { f: 'flush', p: 'paper', j: 'jump', n: 'no', b: 'blink', g: 'gargle', k: 'backflip', d: 'danca' };
 addEventListener('keydown', (e) => {
   if (e.target.tagName === 'INPUT' && e.target.type !== 'checkbox') return;
   if (e.target.tagName === 'TEXTAREA' || e.target.tagName === 'SELECT') return;

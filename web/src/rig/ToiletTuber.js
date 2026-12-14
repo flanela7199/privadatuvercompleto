@@ -28,6 +28,7 @@ import { PaperStrip } from '../fx/paperStrip.js';
 import { tuneWater } from '../fx/waterLook.js';
 import { loadWasm, WasmRig, BUF, SC } from './wasmrig.js';
 import { tankShape, pillowGeometry } from './tank.js';
+import { HumanArms } from './arms.js';
 
 // The per-frame logic runs in Rust (crates/privada-core via web/pkg) when available;
 // this file then only builds the meshes and APPLIES the Rust pose. Pure-JS fallback below.
@@ -410,6 +411,7 @@ export class ToiletTuber {
     this._disposed = true;
     this.listeners.clear();
     this.active = [];
+    this.arms?.dispose(); this.arms = null;
     const r = this.rust?.r;
     if (r) {
       try { r.clear_props?.(); } catch { /* already freed */ }
@@ -1006,6 +1008,7 @@ export class ToiletTuber {
 
   /* ------------------------------------------------------- actions API */
   play(name) {
+    if (name === 'danca' || name === 'dance') this.startArms();
     if (this.rust) { if (!this.rust.r.play(name)) console.warn(`[action] unknown "${name}"`); return; }
     const def = ACTIONS[name];
     if (!def) return console.warn(`[action] unknown "${name}"`);
@@ -1014,6 +1017,13 @@ export class ToiletTuber {
     inst.def = def; inst.t = 0;
     inst.start?.(this);
     this.active.push(inst);
+  }
+
+  /** the dance grows real human arms out of the bowl (web/src/rig/arms.js) */
+  startArms() {
+    if (this.arms?.body !== this.body) { this.arms?.dispose(); this.arms = new HumanArms(this.body); }
+    this.arms.start();
+    this.emit('sfx', 'pop');
   }
 
   tearPaper() {
@@ -1387,6 +1397,7 @@ export class ToiletTuber {
       headYawVel: S[SC.HEAD_YAW_VEL], headPitchVel: S[SC.HEAD_PITCH_VEL], lift: S[SC.ST_LIFT],
     };
     for (const a of this.accessories) a.traverse((x) => x.userData.update?.(st));
+    this.arms?.update(S[SC.DT]);
     this.applyPropPoses();
 
     // water FX
@@ -1472,7 +1483,7 @@ export class ToiletTuber {
     if (this.rust) return this.updateRust(dtRaw, input);
     const dt = Math.min(dtRaw, 1 / 20);
     this.time += dt;
-    const o = { mouth: null, headPitch: 0, headYaw: 0, lift: 0, shake: 0, squash: 0, eyeScale: 1, swirl: 0, handle: 0, blink: null, look: null, flip: 0, spin: 0, sitTo: null, impact: 0 };
+    const o = { mouth: null, headPitch: 0, headYaw: 0, lift: 0, shake: 0, squash: 0, eyeScale: 1, swirl: 0, handle: 0, blink: null, look: null, flip: 0, spin: 0, sitTo: null, impact: 0, bodyPitch: 0, bodyRoll: 0 };
     for (const a of this.active) { a.t += dt; a.update(Math.min(a.t, a.def.duration), dt, this, o); }
     for (const a of this.active) if (a.t >= a.def.duration) a.end?.(this);
     this.active = this.active.filter((a) => a.t < a.def.duration);
@@ -1501,11 +1512,11 @@ export class ToiletTuber {
     // seated: the body tilts much less (SEAT_TILT) so the pedestal sole stays on the seat; the head takes the rest
     const seatK = smoothstep(0, 0.08, this.sitS.x), tilt = 1 - (1 - SEAT_TILT) * seatK;
     S.yaw.target = lx * LL.yaw * 0.55;
-    S.pitch.target = -ly * LL.pitch * 0.3 * tilt;
+    S.pitch.target = -ly * LL.pitch * 0.3 * tilt + o.bodyPitch * tilt;
     S.hYaw.target = lx * LL.yaw * 0.45 + o.headYaw;
     S.hPitch.target = -ly * LL.pitch * (1 - 0.3 * tilt) + o.headPitch;
     const side = smoothstep(0.55, 1, Math.abs(lx)) * Math.sign(lx);   // lean toward the side near the extremes
-    S.lean.target = -side * 0.07 * tilt;
+    S.lean.target = -side * 0.07 * tilt + o.bodyRoll * tilt;
     S.hRoll.target = -lx * 0.06 - side * 0.05;
     S.lid.target = o.mouth != null && o.mouth > 0.9 ? 1.45
       : Math.max(0, rest + m.open * 0.9 + m.round * 0.12 + m.sib * 0.04 + m.upperRaise * 0.06);
@@ -1635,6 +1646,7 @@ export class ToiletTuber {
       headYawVel: S.hYaw.v, headPitchVel: S.hPitch.v, lift: S.lift.v * 0.05,
     };
     for (const a of this.accessories) a.traverse((x) => x.userData.update?.(st));
+    this.arms?.update(dt);
 
     // fx
     this.root.updateMatrixWorld(true);

@@ -1,7 +1,7 @@
 // One-shot animations ("actions"). Each frame the rig resets an override
 // table `o`, then every running action writes into it:
 //   o.mouth (0..1 or null), o.headPitch, o.headYaw, o.lift, o.shake, o.squash,
-//   o.eyeScale, o.swirl, o.handle, o.blink (0..1 or null), o.look ({x,y} or null)
+//   o.eyeScale, o.swirl, o.handle, o.blink (0..1 or null), o.look ({x,y} or null), o.bodyPitch, o.bodyRoll
 // Actions also drive the FX objects directly: tb.jet (gurgle, emitting, rate, speed,
 // drips) and tb.paper / tb.torn (targetLen, feedSpeed, wind, tearInto).
 // Add your own with registerAction('name', { duration, start?, update, end? }).
@@ -116,6 +116,62 @@ registerAction('backflip', {
     if (!this.landed) { this.landed = true; tb.emit('sfx', { type: 'clack', v: 9 }); }
     o.squash = -0.14 * (1 - smooth(T1, 1.55, t));
     o.headPitch = 0.15 * (1 - smooth(T1, 1.5, t));
+  },
+});
+
+/* Dança do gato (mirror of Rust Kind::Danca; timings from the reference clip):
+   claps at the chest / opens up grinning, three times -> hunches, "rubbing hands" -> leans to the camera. */
+export const DANCA_CLAPS = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
+const DANCA_OPEN = [[0.6, 1.0, 1], [1.55, 1.9, -1], [2.35, 2.62, 1]];
+const bump = (a, b, t) => smooth(a - 0.08, a + 0.06, t) * (1 - smooth(b - 0.06, b + 0.08, t));
+export const DANCA_DUR = 6.9;
+/** phase weights of the dance at time t (also drives the noodle arms, web/src/rig/arms.js) */
+export function dancaPhase(t) {
+  let open = 0, side = 0;
+  for (const [a, b, s] of DANCA_OPEN) { const k = bump(a, b, t); if (k > open) { open = k; side = s; } }
+  const near = Math.min(...DANCA_CLAPS.map((c) => Math.abs(t - c)));
+  const hunch = smooth(2.55, 3.0, t) * (1 - smooth(4.9, 5.4, t));
+  const reach = smooth(5.0, 5.7, t) * (1 - smooth(6.45, 6.9, t));
+  return { open, side, near, hunch, reach };
+}
+registerAction('danca', {
+  duration: DANCA_DUR,
+  update(t, dt, tb, o) {
+    this.beat ??= 0;
+    while (this.beat < DANCA_CLAPS.length && t >= DANCA_CLAPS[this.beat]) { this.beat++; tb.emit('sfx', { type: 'clack', v: 7 }); }
+    // 1) claps + opens
+    const { open, side, near, hunch, reach } = dancaPhase(t);
+    const clap = (1 - smooth(0, 0.1, near)) * (1 - smooth(2.4, 2.6, t));
+    const lid = 0.32 * smooth(0, 0.11, near) * (1 - smooth(2.6, 3.0, t));
+    o.mouth = lid * (1 - open) + 0.85 * open;
+    o.squash = -0.05 * clap + 0.05 * open;
+    o.lift = 0.04 * open;
+    o.headPitch = 0.07 * clap - 0.14 * open;
+    o.headYaw = 0.1 * side * open;
+    o.bodyRoll = 0.07 * side * open;
+    o.eyeScale = 1 + 0.18 * open;
+    o.look = { x: 0, y: 0.1 + 0.15 * open };
+    // 2) hunched, rubbing the hands, eyes up at the camera
+    if (hunch > 0) {
+      const deep = 1 - smooth(3.5, 3.9, t), rub = Math.sin(t * Math.PI * 2 * 5);
+      o.mouth *= 1 - hunch;
+      o.squash += -0.09 * hunch;
+      o.headPitch += hunch * (0.2 + 0.14 * deep);
+      o.headYaw += hunch * 0.04 * rub;
+      o.bodyRoll += hunch * 0.035 * Math.sin(t * Math.PI * 2 * 2.5);
+      o.shake = 0.1 * hunch;
+      o.look = { x: 0.08 * Math.sin(t * 1.7) * hunch, y: 0.1 + 0.05 * hunch };
+    }
+    // 3) leans to the camera, as if reaching for it
+    if (reach > 0) {
+      o.bodyPitch = 0.3 * reach;
+      o.headPitch += -0.16 * reach;
+      o.squash += 0.04 * reach;
+      o.lift += 0.02 * reach;
+      o.eyeScale += 0.25 * reach;
+      o.mouth = o.mouth * (1 - reach) + 0.12 * reach;
+      o.look = { x: 0, y: 0.05 * reach + o.look.y * (1 - reach) };
+    }
   },
 });
 
