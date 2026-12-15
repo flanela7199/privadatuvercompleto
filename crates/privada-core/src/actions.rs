@@ -110,8 +110,8 @@ impl Kind {
             Kind::Jump => 1.0,
             Kind::No => 1.1,
             Kind::Sit | Kind::Stand => 0.9,
-            Kind::Danca => DANCA_DUR,
-            Kind::Jamal => JAMAL_LOOP * JAMAL_REPS,
+            Kind::Danca => DANCA_DUR / DANCE_SPEED,
+            Kind::Jamal => JAMAL_LOOP * JAMAL_REPS / DANCE_SPEED,
         }
     }
 }
@@ -132,6 +132,8 @@ const HOLD_MAX: f32 = 3.0;
 /* Dança do gato (mirror of web/src/anim/actions.js 'danca'; timings from the reference clip):
    claps at the chest / opens up grinning, three times -> hunches, "rubbing hands" -> leans to the camera. */
 pub const DANCA_DUR: f32 = 7.6;
+/// playback speed of both dances (1 = same tempo as the reference videos)
+pub const DANCE_SPEED: f32 = 0.75;
 /// the lid claps shut on each beat
 pub const DANCA_CLAPS: [f32; 6] = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
 /// "arms open" windows (start, end, side)
@@ -409,6 +411,7 @@ impl Action {
                 }
             }
             Kind::Danca => {
+                let t = t * DANCE_SPEED;
                 while self.beat < DANCA_CLAPS.len() && t >= DANCA_CLAPS[self.beat] {
                     self.beat += 1;
                     fx.emit("clack:7");
@@ -416,6 +419,7 @@ impl Action {
                 danca(t, o);
             }
             Kind::Jamal => {
+                let t = t * DANCE_SPEED;
                 let n = jamal_phase(t).step;
                 if n + 1 > self.beat {
                     self.beat = n + 1;

@@ -19,7 +19,7 @@ import { buildAccessory, listAccessories } from '../accessories/index.js';
 import { MaterialLib } from '../rig/materials.js';
 import { DIM } from '../rig/ToiletTuber.js';
 import { makeResolver, migrateOutfit } from './outfits.js';
-import { DEFAULT_CONFIG } from './defaults.js';
+import { DEFAULT_CONFIG, IDLE_DEFAULTS, IDLE_ANIMS } from './defaults.js';
 import { criarTransicao, curvas } from './transicao.js';
 
 const clamp = (x, a, b) => Math.min(b, Math.max(a, x));
@@ -837,6 +837,30 @@ function animarPausa(dt) {
   }
 }
 
+/* --------------------------------------------------- animações automáticas */
+// Sorteia uma animação sem comando a cada ~`every` s (0,5x a 1,5x). Espera terminar a pausa, a transição
+// ou outra animação, e uma brecha de 1 s na fala (no máximo 20 s). Só a janela principal sorteia: a saída
+// do OBS recebe o mesmo 'command'.
+const auto = { falta: null, every: 0, calado: 0, espera: 0, ultima: '' };
+function animacaoAutomatica(dt, boca) {
+  const c = { ...IDLE_DEFAULTS, ...(settings().idle || {}) };
+  if (OUTPUT || DBG || !c.enabled) { auto.falta = null; return; }
+  const every = Math.max(5, +c.every || IDLE_DEFAULTS.every);
+  if (auto.falta == null || auto.every !== every) { auto.every = every; auto.falta = every * (0.5 + Math.random()); auto.espera = 0; }
+  auto.calado = (boca?.open || 0) > 0.08 ? 0 : auto.calado + dt;
+  if (pausado || trans.ativa || th.phase || tuber.isPlaying) return;
+  auto.falta -= dt;
+  if (auto.falta > 0) return;
+  auto.espera += dt;
+  if (auto.calado < 1 && auto.espera < 20) return;
+  const lista = (IDLE_ANIMS[charKind(config.character)] || IDLE_ANIMS.privada).filter((a) => !(c.off || []).includes(a));
+  const novas = lista.length > 1 ? lista.filter((a) => a !== auto.ultima) : lista;
+  auto.falta = null;
+  if (!novas.length) return;
+  auto.ultima = novas[Math.floor(Math.random() * novas.length)];
+  emit('command', { action: 'play', arg: auto.ultima });
+}
+
 /* --------------------------------------------------------------- loop */
 let last = performance.now(), lastRaf = performance.now(), lastFrame = 0, nFrame = 0;
 function frame(now) {
@@ -883,6 +907,7 @@ function frame(now) {
   const lx = clamp(look.x, -1, 1), ly = clamp(look.y, -1, 1);
   if (!DBG?.freeze) tuber.update(dt, { look: { x: lx, y: ly }, mouth });
   if (pausado) animarPausa(dt);
+  animacaoAutomatica(dt, rawMouth);
   if (!rigHasLimits) {
     const L = lookCfg();
     const yaw = THREE.MathUtils.degToRad(L.maxYawDeg), pitch = THREE.MathUtils.degToRad(L.maxPitchDeg);

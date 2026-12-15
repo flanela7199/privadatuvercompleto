@@ -1019,6 +1019,8 @@ export class ToiletTuber {
     this.active.push(inst);
   }
 
+  get isPlaying() { return this.rust ? this.rust.r.is_playing() : this.active.length > 0; }
+
   /** the dances grow strong porcelain arms out of the bowl (web/src/rig/arms.js) */
   startArms(name) {
     if (this.arms?.body !== this.body) { this.arms?.dispose(); this.arms = new HumanArms(this.body, this.mats.get('porcelain')); }

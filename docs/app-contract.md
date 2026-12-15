@@ -261,6 +261,10 @@ bowl instead of passing through it.
 `config.settings.mouth = { maxOpen: 0.65, curve: 1.6 }` — maxOpen scales the mic/viseme `open` channel (0..1) before the rig
 (1 = old behaviour), curve > 1 makes quiet speech open less (open' = maxOpen * open^curve). Applied in avatar.js before tuber.update.
 
+`config.settings.idle = { enabled: true, every: 120, off: [] }` — random animations with no command: one every ~`every` s
+(0.5x to 1.5x), never during pausa / transitions / another action, waits for a 1 s gap in the speech (max 20 s). `off` = excluded
+ids of `IDLE_ANIMS` (web/src/app/defaults.js). Only the main avatar window draws; it emits `command` play, so the output page follows.
+
 New default socket `lip_upper` on the lid's front edge (child of `lid_bone_7`, origin = the lid's front point on its underside,
 body (0, 0.677, 0.49) with the lid closed, +z out, +y up; moves with the upper lip in JS and Rust mode): mustaches attach there by
 default; old themes/configs with mustaches on `face` are migrated to `lip_upper` when loaded.

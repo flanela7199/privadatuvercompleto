@@ -6,7 +6,7 @@ export { listAccessories, buildAccessory, MUSTACHE_IDS } from '../../../web/src/
 export { ACCESSORY_INFO } from '../../../web/src/accessories/extra.js';
 export { MaterialLib } from '../../../web/src/rig/materials.js';
 export { CHANNELS } from '../../../web/src/input/visemes.js';
-export { DEFAULT_CONFIG, ACTIONS } from '../../../web/src/app/defaults.js';
+export { DEFAULT_CONFIG, ACTIONS, IDLE_DEFAULTS, IDLE_ANIMS } from '../../../web/src/app/defaults.js';
 export { makeResolver, loadPresets, migrateOutfit } from '../../../web/src/app/outfits.js';
 export { outfitThumbKey, accThumbKey } from '../../../web/src/app/thumbkeys.js';
 import '../../../web/src/accessories/glb.js';

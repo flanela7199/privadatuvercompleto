@@ -1587,7 +1587,8 @@ mod tests {
         let mut r = Rig::new(3);
         assert!(r.play("danca"));
         let at = |r: &mut Rig, t: f32, done: &mut f32| {
-            let n = ((t - *done) / DT).round() as usize;
+            // t = choreography time (the dance plays at DANCE_SPEED)
+            let n = ((t / crate::actions::DANCE_SPEED - *done) / DT).round() as usize;
             run(r, n, (0.0, 0.0), Mouth::default());
             *done += n as f32 * DT;
         };
@@ -1613,14 +1614,14 @@ mod tests {
         let mut r = Rig::new(3);
         assert!(r.play("jamal"));
         let (mut lo, mut hi, mut top) = (0.0f32, 0.0f32, 0.0f32);
-        for _ in 0..(5.45 * 60.0) as usize {
+        for _ in 0..(5.45 / crate::actions::DANCE_SPEED * 60.0) as usize {
             run(&mut r, 1, (0.0, 0.0), Mouth::default());
             lo = lo.min(r.body.p.x);
             hi = hi.max(r.body.p.x);
             top = top.max(r.s.lift.x);
         }
         assert!(lo < -0.09 && hi > 0.09 && top > 0.05, "steps {lo} {hi} hops {top}");
-        run(&mut r, 480, (0.0, 0.0), Mouth::default());
+        run(&mut r, 640, (0.0, 0.0), Mouth::default());
         assert!(!r.is_playing() && r.body.p.x.abs() < 0.01);
     }
 
@@ -1629,7 +1630,7 @@ mod tests {
         let mut r = Rig::new(9);
         for a in ["flush", "paper", "jump", "backflip", "no", "gargle", "blink", "danca", "jamal"] {
             assert!(r.play(a));
-            run(&mut r, 700, (0.3, 0.1), Mouth::default());
+            run(&mut r, 960, (0.3, 0.1), Mouth::default());
             assert!(!r.is_playing(), "{a} finished");
             assert!(r.pose().iter().all(|x| x.is_finite()), "{a} finite");
         }

@@ -125,6 +125,8 @@ export const DANCA_CLAPS = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
 const DANCA_OPEN = [[0.6, 1.0, 1], [1.55, 1.9, -1], [2.35, 2.62, 1]];
 const bump = (a, b, t) => smooth(a - 0.08, a + 0.06, t) * (1 - smooth(b - 0.06, b + 0.08, t));
 export const DANCA_DUR = 7.6;
+/** playback speed of both dances (1 = same tempo as the reference videos; mirror of Rust DANCE_SPEED) */
+export const DANCE_SPEED = 0.75;
 /** phase weights of the dance at time t (also drives the noodle arms, web/src/rig/arms.js) */
 export function dancaPhase(t) {
   let open = 0, side = 0;
@@ -135,8 +137,9 @@ export function dancaPhase(t) {
   return { open, side, near, hunch, reach };
 }
 registerAction('danca', {
-  duration: DANCA_DUR,
+  duration: DANCA_DUR / DANCE_SPEED,
   update(t, dt, tb, o) {
+    t *= DANCE_SPEED;
     this.beat ??= 0;
     while (this.beat < DANCA_CLAPS.length && t >= DANCA_CLAPS[this.beat]) { this.beat++; tb.emit('sfx', { type: 'clack', v: 7 }); }
     // 1) claps + opens
@@ -193,8 +196,9 @@ export function jamalPhase(t) {
   return { step: rep * JAMAL_STEPS.length + i, side, m, bounce, env };
 }
 registerAction('jamal', {
-  duration: JAMAL_DUR,
+  duration: JAMAL_DUR / DANCE_SPEED,
   update(t, dt, tb, o) {
+    t *= DANCE_SPEED;
     const p = jamalPhase(t), m = p.m * p.env, b = p.bounce * p.env;
     if (p.step !== this.step) { this.step = p.step; tb.emit('sfx', { type: 'clack', v: 5 }); }
     o.side = -0.12 * m;

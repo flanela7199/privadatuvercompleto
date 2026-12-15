@@ -32,6 +32,13 @@ export const ACTIONS = [
   { id: 'evento:neon', name: 'Evento (bar): neon pisca' }, { id: 'evento:ventilador', name: 'Evento (bar): ventilador dispara' },
 ];
 
+/** random animations with no command (config.settings.idle): every = average seconds between them, off = excluded ids */
+export const IDLE_DEFAULTS = { enabled: true, every: 120, off: [] };
+export const IDLE_ANIMS = {
+  privada: ['danca', 'jamal', 'flush', 'paper', 'jump', 'backflip', 'no', 'gargle'],
+  chratos: ['flush', 'paper', 'jump', 'backflip', 'no', 'gargle', 'laugh', 'nod', 'surprise', 'wink'],
+};
+
 export const DEFAULT_CONFIG = {
   migr044: true, migr045: true, migr050: true,   // configs novas já nascem no formato atual (ver config.rs::migrate)
   version: 1,

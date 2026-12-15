@@ -5,10 +5,11 @@
 // Body frame: +z = front (camera), +x = screen right, x<0 = his right.
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
-import { dancaPhase, DANCA_DUR, jamalPhase, JAMAL_DUR } from '../anim/actions.js';
+import { dancaPhase, DANCA_DUR, jamalPhase, JAMAL_DUR, DANCE_SPEED } from '../anim/actions.js';
 import { smooth, clamp } from './geo.js';
 
 const UPPER = 0.46, FORE = 0.43, HAND = 1.75, MAX_STRETCH = 1.4;   // past full reach the arm stretches (cartoon)
+const PALM = 0.034;                                    // palm centre to the clap plane: hands touch
 const SHOULDER = (s) => new THREE.Vector3(s * 0.4, 0.6, 0.1);
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
 const _y = V(0, 1, 0), _b = V(0, 0, 0), _c = V(0, 0, 0), _m = new THREE.Matrix4();
@@ -149,19 +150,13 @@ export const ARM_DANCES = {
       const gap = 0.16 * smooth(0, 0.11, near) * (1 - smooth(2.5, 2.75, t));
       const wob = (k) => 0.008 * Math.sin(t * 13 + k);
       // chest: clapping (palms face each other, fingers up)
-      const W = V(s * (0.075 + gap) + wob(s), 0.78 + wob(2 * s), 0.8);
+      const W = V(s * (PALM + gap), 0.78 + wob(0), 0.8);
       const F = V(0, 1, 0.25), N = V(-s, 0, 0), pole = V(s, -1, -0.6);
       let curl = 0.08, k = 1, spread = 0, flex = open, thumbOut = 0;
-      // hunched (frames 3.0-5.0 s): right fist rubs the nose with the thumb up, left fist at the belly;
-      // then both fists meet at the chest
-      const meet = smooth(4.4, 4.75, t), rub = Math.sin(t * Math.PI * 2 * 4) * (1 - meet);
-      const fist = s < 0
-        ? V(-0.1 + 0.03 * rub, 1.02 + 0.025 * rub, 0.66).lerp(V(-0.13, 0.8, 0.82), meet)
-        : V(0.14, 0.66, 0.76).lerp(V(0.13, 0.78, 0.8), meet);
-      W.lerp(fist, hunch);
-      F.lerp(V(-s, 0.1, 0.25), hunch);
-      N.lerp(V(0, 0, -1), hunch);
-      curl += 1.35 * hunch;
+      // hunched: palms pressed together in front of the chest, sliding against each other (rubbing hands)
+      const Frub = V(0, 0.8, 0.6), rub = 0.055 * s * Math.sin(t * Math.PI * 2 * 3.5);
+      W.lerp(V(s * PALM, 0.76, 0.78).addScaledVector(Frub, rub), hunch);
+      F.lerp(Frub, hunch);
       // arms open wide, palms to the camera, fingers spread, biceps flexed
       W.lerp(V(s * 0.9, 1.15, 0.4), open);
       F.lerp(V(s * 0.6, 1, 0.15), open);
@@ -233,7 +228,7 @@ export class HumanArms {
   update(dt) {
     const D = this.dance;
     if (!D) return;
-    this.t += dt;
+    this.t += dt * DANCE_SPEED;
     if (this.t >= D.dur) { this.dance = null; this.visible(false); return; }
     const grow = growAt(this.t, D.dur);
     for (const a of this.arms) a.pose(D.pose(this.t, a.s), grow);

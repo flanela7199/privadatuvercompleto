@@ -1,5 +1,5 @@
 // Static data + small helpers shared by the tabs.
-import { ACCESSORY_INFO, MUSTACHE_IDS, DEFAULT_CONFIG } from './legacy';
+import { ACCESSORY_INFO, MUSTACHE_IDS, DEFAULT_CONFIG, IDLE_DEFAULTS } from './legacy';
 
 export const APP_VERSION = '0.1.0';
 export type Opt = [string | number, string];
@@ -71,6 +71,7 @@ export function normalizeConfig(c: any) {
   out.render = { ...RENDER_DEFAULTS, ...(DEFAULT_CONFIG.render || {}), ...(c?.render || {}) };
   out.settings = { ...SETTINGS_DEFAULTS, ...(out.settings || {}) };
   out.settings.mouth = { ...SETTINGS_DEFAULTS.mouth, ...(c?.settings?.mouth || {}) };
+  out.settings.idle = { ...IDLE_DEFAULTS, ...(c?.settings?.idle || {}) };
   out.look = { ...LOOK_DEFAULTS, ...(DEFAULT_CONFIG.look || {}), ...(c?.look || {}) };
   out.scenes = (out.scenes?.length ? out.scenes : clone(DEFAULT_CONFIG.scenes)).map(sceneDefaults);
   out.hotkeysEnabled = out.hotkeysEnabled ?? true;
