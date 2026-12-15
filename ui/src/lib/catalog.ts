@@ -33,7 +33,7 @@ export const MAT_KEYS: [string, string][] = [
 ];
 export const ANIMS: [string, string][] = [
   ['flush', '💧 Descarga'], ['paper', '🧻 Papel'], ['jump', '⤴ Pulo'], ['backflip', '🤸 Mortal'],
-  ['no', '↔ Não'], ['gargle', '🫧 Gargarejo'], ['blink', '😑 Piscar'], ['danca', '🐈‍⬛ Dança do gato'],
+  ['no', '↔ Não'], ['gargle', '🫧 Gargarejo'], ['blink', '😑 Piscar'], ['danca', '🐈‍⬛ Dança do gato'], ['jamal', '🕺 Passinho do Jamal'],
 ];
 export const VISEMES = ['A', 'E', 'I', 'O', 'U', 'M', 'F', 'S'];
 /** the standard visemes (web/src/input/visemes.js STANDARD_VISEMES, minus rest) with a pt-BR hint */

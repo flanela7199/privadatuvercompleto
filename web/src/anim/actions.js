@@ -124,14 +124,14 @@ registerAction('backflip', {
 export const DANCA_CLAPS = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
 const DANCA_OPEN = [[0.6, 1.0, 1], [1.55, 1.9, -1], [2.35, 2.62, 1]];
 const bump = (a, b, t) => smooth(a - 0.08, a + 0.06, t) * (1 - smooth(b - 0.06, b + 0.08, t));
-export const DANCA_DUR = 6.9;
+export const DANCA_DUR = 7.6;
 /** phase weights of the dance at time t (also drives the noodle arms, web/src/rig/arms.js) */
 export function dancaPhase(t) {
   let open = 0, side = 0;
   for (const [a, b, s] of DANCA_OPEN) { const k = bump(a, b, t); if (k > open) { open = k; side = s; } }
   const near = Math.min(...DANCA_CLAPS.map((c) => Math.abs(t - c)));
   const hunch = smooth(2.55, 3.0, t) * (1 - smooth(4.9, 5.4, t));
-  const reach = smooth(5.0, 5.7, t) * (1 - smooth(6.45, 6.9, t));
+  const reach = smooth(5.0, 5.7, t) * (1 - smooth(7.1, 7.6, t));
   return { open, side, near, hunch, reach };
 }
 registerAction('danca', {
@@ -144,11 +144,11 @@ registerAction('danca', {
     const clap = (1 - smooth(0, 0.1, near)) * (1 - smooth(2.4, 2.6, t));
     const lid = 0.32 * smooth(0, 0.11, near) * (1 - smooth(2.6, 3.0, t));
     o.mouth = lid * (1 - open) + 0.85 * open;
-    o.squash = -0.05 * clap + 0.05 * open;
-    o.lift = 0.04 * open;
+    o.squash = -0.09 * clap + 0.07 * open;
+    o.lift = 0.09 * open + 0.03 * (1 - clap) * (1 - smooth(2.6, 3.0, t));
     o.headPitch = 0.07 * clap - 0.14 * open;
-    o.headYaw = 0.1 * side * open;
-    o.bodyRoll = 0.07 * side * open;
+    o.headYaw = 0.18 * side * open;
+    o.bodyRoll = 0.16 * side * open;
     o.eyeScale = 1 + 0.18 * open;
     o.look = { x: 0, y: 0.1 + 0.15 * open };
     // 2) hunched, rubbing the hands, eyes up at the camera
@@ -158,13 +158,15 @@ registerAction('danca', {
       o.squash += -0.09 * hunch;
       o.headPitch += hunch * (0.2 + 0.14 * deep);
       o.headYaw += hunch * 0.04 * rub;
-      o.bodyRoll += hunch * 0.035 * Math.sin(t * Math.PI * 2 * 2.5);
+      o.bodyRoll += hunch * 0.09 * Math.sin(t * Math.PI * 2 * 2.5);
       o.shake = 0.1 * hunch;
+      o.bodyPitch = 0.12 * hunch;
       o.look = { x: 0.08 * Math.sin(t * 1.7) * hunch, y: 0.1 + 0.05 * hunch };
     }
     // 3) leans to the camera, as if reaching for it
     if (reach > 0) {
-      o.bodyPitch = 0.3 * reach;
+      o.bodyPitch += 0.3 * reach;
+      o.bodyRoll += -0.16 * reach;   // leans away from the stretched arm
       o.headPitch += -0.16 * reach;
       o.squash += 0.04 * reach;
       o.lift += 0.02 * reach;
@@ -172,6 +174,40 @@ registerAction('danca', {
       o.mouth = o.mouth * (1 - reach) + 0.12 * reach;
       o.look = { x: 0, y: 0.05 * reach + o.look.y * (1 - reach) };
     }
+  },
+});
+
+/* Passinho do Jamal (mirror of Rust Kind::Jamal; timings from the reference video):
+   3 long steps + 2 quick ones, then the same mirrored = one loop. */
+const JAMAL_LOOP = 5.45, JAMAL_REPS = 2, JAMAL_STEPS = [0, 0.6, 1.3, 1.95, 2.32, 2.62, 3.42, 4.05, 4.8, 5.12];
+export const JAMAL_DUR = JAMAL_LOOP * JAMAL_REPS;
+/** step index, m (+1 leaning to the screen left .. -1 screen right), bounce 0..1, env (fade in/out) */
+export function jamalPhase(t) {
+  const rep = Math.max(0, Math.min(Math.floor(t / JAMAL_LOOP), JAMAL_REPS - 1)), u = t - rep * JAMAL_LOOP;
+  let i = 0;
+  while (i + 1 < JAMAL_STEPS.length && u >= JAMAL_STEPS[i + 1]) i++;
+  const a = JAMAL_STEPS[i], b = JAMAL_STEPS[i + 1] ?? JAMAL_LOOP, side = i % 2 === 0 ? 1 : -1;
+  const m = side * Math.max(0, 2 * smooth(-0.14, 0.14, u - a) - 1) * (1 - smooth(0, 0.14, u - b + 0.14));
+  const bounce = Math.abs(Math.sin((Math.PI * (b - a > 0.5 ? 2 : 1) * (u - a)) / (b - a)));
+  const env = smooth(0, 0.2, t) * (1 - smooth(JAMAL_DUR - 0.4, JAMAL_DUR, t));
+  return { step: rep * JAMAL_STEPS.length + i, side, m, bounce, env };
+}
+registerAction('jamal', {
+  duration: JAMAL_DUR,
+  update(t, dt, tb, o) {
+    const p = jamalPhase(t), m = p.m * p.env, b = p.bounce * p.env;
+    if (p.step !== this.step) { this.step = p.step; tb.emit('sfx', { type: 'clack', v: 5 }); }
+    o.side = -0.12 * m;
+    o.bodyRoll = 0.42 * m;
+    o.spin = -0.5 * m;
+    o.lift = 0.14 * b;
+    o.squash = 0.09 * b - 0.1 * (p.env - b);
+    o.bodyPitch = 0.1 * (p.env - b);
+    o.headYaw = 0.3 * m;
+    o.headPitch = 0.12 * (p.env - 2 * b);
+    o.mouth = (0.12 + 0.4 * b) * p.env;
+    o.eyeScale = 1 + 0.1 * b;
+    o.look = { x: 0, y: 0.1 };
   },
 });
 

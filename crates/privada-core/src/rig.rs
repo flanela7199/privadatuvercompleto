@@ -1151,7 +1151,7 @@ impl Rig {
             (xa.y * SOLE_RX).hypot(za.y * SOLE_RZ) * seat_k
         };
         self.body.p = Vec3::new(
-            (self.time * 63.0).sin() * 0.008 * o.shake,
+            (self.time * 63.0).sin() * 0.008 * o.shake + o.side * tilt,
             s.lift.x + self.sit.x + sole_lift + if flipping { fy + o.flip_lift } else { 0.0 },
             (self.time * 51.0).cos() * 0.005 * o.shake + if flipping { fz } else { 0.0 },
         );
@@ -1601,7 +1601,7 @@ mod tests {
         assert!(r.s.squash.x < -0.05 && r.s.h_pitch.x > 0.1, "hunch {} {}", r.s.squash.x, r.s.h_pitch.x);
         at(&mut r, 6.0, &mut done); // leans toward the camera
         assert!(r.s.pitch.x > 0.2, "reach {}", r.s.pitch.x);
-        at(&mut r, 7.6, &mut done);
+        at(&mut r, 8.3, &mut done);
         assert!(!r.is_playing());
         assert!(r.pose().iter().all(|x| x.is_finite()));
         let claps = r.drain_events().iter().filter(|e| *e == "clack:7").count();
@@ -1609,11 +1609,27 @@ mod tests {
     }
 
     #[test]
+    fn jamal_steps_side_to_side_and_ends_centered() {
+        let mut r = Rig::new(3);
+        assert!(r.play("jamal"));
+        let (mut lo, mut hi, mut top) = (0.0f32, 0.0f32, 0.0f32);
+        for _ in 0..(5.45 * 60.0) as usize {
+            run(&mut r, 1, (0.0, 0.0), Mouth::default());
+            lo = lo.min(r.body.p.x);
+            hi = hi.max(r.body.p.x);
+            top = top.max(r.s.lift.x);
+        }
+        assert!(lo < -0.09 && hi > 0.09 && top > 0.05, "steps {lo} {hi} hops {top}");
+        run(&mut r, 480, (0.0, 0.0), Mouth::default());
+        assert!(!r.is_playing() && r.body.p.x.abs() < 0.01);
+    }
+
+    #[test]
     fn every_action_runs_and_ends() {
         let mut r = Rig::new(9);
-        for a in ["flush", "paper", "jump", "backflip", "no", "gargle", "blink", "danca"] {
+        for a in ["flush", "paper", "jump", "backflip", "no", "gargle", "blink", "danca", "jamal"] {
             assert!(r.play(a));
-            run(&mut r, 450, (0.3, 0.1), Mouth::default());
+            run(&mut r, 700, (0.3, 0.1), Mouth::default());
             assert!(!r.is_playing(), "{a} finished");
             assert!(r.pose().iter().all(|x| x.is_finite()), "{a} finite");
         }

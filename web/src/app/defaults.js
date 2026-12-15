@@ -9,6 +9,7 @@ export const ACTIONS = [
   { id: 'play:gargle', name: 'Gargarejo' },
   { id: 'play:blink', name: 'Piscar' },
   { id: 'play:danca', name: 'Dança do gato' },
+  { id: 'play:jamal', name: 'Passinho do Jamal' },
   { id: 'toggle:clickthrough', name: 'Liga/desliga clicar através' },
   { id: 'toggle:follow', name: 'Liga/desliga seguir o mouse' },
   { id: 'toggle:mic', name: 'Liga/desliga microfone' },

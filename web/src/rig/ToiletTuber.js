@@ -28,7 +28,7 @@ import { PaperStrip } from '../fx/paperStrip.js';
 import { tuneWater } from '../fx/waterLook.js';
 import { loadWasm, WasmRig, BUF, SC } from './wasmrig.js';
 import { tankShape, pillowGeometry } from './tank.js';
-import { HumanArms } from './arms.js';
+import { HumanArms, ARM_DANCES } from './arms.js';
 
 // The per-frame logic runs in Rust (crates/privada-core via web/pkg) when available;
 // this file then only builds the meshes and APPLIES the Rust pose. Pure-JS fallback below.
@@ -1008,7 +1008,7 @@ export class ToiletTuber {
 
   /* ------------------------------------------------------- actions API */
   play(name) {
-    if (name === 'danca' || name === 'dance') this.startArms();
+    if (ARM_DANCES[name === 'dance' ? 'danca' : name]) this.startArms(name === 'dance' ? 'danca' : name);
     if (this.rust) { if (!this.rust.r.play(name)) console.warn(`[action] unknown "${name}"`); return; }
     const def = ACTIONS[name];
     if (!def) return console.warn(`[action] unknown "${name}"`);
@@ -1019,10 +1019,10 @@ export class ToiletTuber {
     this.active.push(inst);
   }
 
-  /** the dance grows real human arms out of the bowl (web/src/rig/arms.js) */
-  startArms() {
-    if (this.arms?.body !== this.body) { this.arms?.dispose(); this.arms = new HumanArms(this.body); }
-    this.arms.start();
+  /** the dances grow strong porcelain arms out of the bowl (web/src/rig/arms.js) */
+  startArms(name) {
+    if (this.arms?.body !== this.body) { this.arms?.dispose(); this.arms = new HumanArms(this.body, this.mats.get('porcelain')); }
+    this.arms.start(name);
     this.emit('sfx', 'pop');
   }
 
@@ -1483,7 +1483,7 @@ export class ToiletTuber {
     if (this.rust) return this.updateRust(dtRaw, input);
     const dt = Math.min(dtRaw, 1 / 20);
     this.time += dt;
-    const o = { mouth: null, headPitch: 0, headYaw: 0, lift: 0, shake: 0, squash: 0, eyeScale: 1, swirl: 0, handle: 0, blink: null, look: null, flip: 0, spin: 0, sitTo: null, impact: 0, bodyPitch: 0, bodyRoll: 0 };
+    const o = { mouth: null, headPitch: 0, headYaw: 0, lift: 0, shake: 0, squash: 0, eyeScale: 1, swirl: 0, handle: 0, blink: null, look: null, flip: 0, spin: 0, sitTo: null, impact: 0, bodyPitch: 0, bodyRoll: 0, side: 0 };
     for (const a of this.active) { a.t += dt; a.update(Math.min(a.t, a.def.duration), dt, this, o); }
     for (const a of this.active) if (a.t >= a.def.duration) a.end?.(this);
     this.active = this.active.filter((a) => a.t < a.def.duration);
@@ -1563,7 +1563,7 @@ export class ToiletTuber {
       const e = _soleM.makeRotationFromEuler(this.body.rotation).elements, sc = this.body.scale;
       soleLift = Math.hypot(e[1] * sc.x * SOLE_RX, e[9] * sc.z * SOLE_RZ) * seatK;
     }
-    this.body.position.set(Math.sin(this.time * 63) * 0.008 * o.shake, S.lift.x + this.sitS.x + soleLift + (o.flip ? fy + o.flipLift : 0),
+    this.body.position.set(Math.sin(this.time * 63) * 0.008 * o.shake + o.side * tilt, S.lift.x + this.sitS.x + soleLift + (o.flip ? fy + o.flipLift : 0),
       Math.cos(this.time * 51) * 0.005 * o.shake + (o.flip ? fz : 0));
 
     // head

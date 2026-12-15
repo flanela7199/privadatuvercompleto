@@ -30,6 +30,8 @@ pub struct Overrides {
     /// extra body tilt: + = leans forward (toward the camera) / + = rolls to his left (dance)
     pub body_pitch: f32,
     pub body_roll: f32,
+    /// sideways step of the whole body (m, + = screen right), applied directly
+    pub side: f32,
 }
 
 impl Default for Overrides {
@@ -37,7 +39,7 @@ impl Default for Overrides {
         Self {
             mouth: None, head_pitch: 0.0, head_yaw: 0.0, lift: 0.0, shake: 0.0, squash: 0.0,
             eye_scale: 1.0, swirl: 0.0, handle: 0.0, blink: None, look: None, flip: 0.0,
-            flip_lift: 0.0, spin: 0.0, sit_to: None, impact: 0.0, body_pitch: 0.0, body_roll: 0.0,
+            flip_lift: 0.0, spin: 0.0, sit_to: None, impact: 0.0, body_pitch: 0.0, body_roll: 0.0, side: 0.0,
         }
     }
 }
@@ -77,6 +79,8 @@ pub enum Kind {
     Stand,
     /// "Dança do gato": claps, opens up grinning (x3), hunches rubbing, leans to the camera
     Danca,
+    /// "Passinho do Jamal": one arm across the face, the other low, stepping side to side
+    Jamal,
 }
 
 impl Kind {
@@ -92,6 +96,7 @@ impl Kind {
             "sit" => Kind::Sit,
             "stand" => Kind::Stand,
             "danca" | "dance" => Kind::Danca,
+            "jamal" => Kind::Jamal,
             _ => return None,
         })
     }
@@ -106,6 +111,7 @@ impl Kind {
             Kind::No => 1.1,
             Kind::Sit | Kind::Stand => 0.9,
             Kind::Danca => DANCA_DUR,
+            Kind::Jamal => JAMAL_LOOP * JAMAL_REPS,
         }
     }
 }
@@ -125,11 +131,57 @@ const HOLD_MAX: f32 = 3.0;
 
 /* Dança do gato (mirror of web/src/anim/actions.js 'danca'; timings from the reference clip):
    claps at the chest / opens up grinning, three times -> hunches, "rubbing hands" -> leans to the camera. */
-pub const DANCA_DUR: f32 = 6.9;
+pub const DANCA_DUR: f32 = 7.6;
 /// the lid claps shut on each beat
 pub const DANCA_CLAPS: [f32; 6] = [0.2, 0.42, 1.15, 1.38, 2.05, 2.26];
 /// "arms open" windows (start, end, side)
 pub const DANCA_OPEN: [(f32, f32, f32); 3] = [(0.6, 1.0, 1.0), (1.55, 1.9, -1.0), (2.35, 2.62, 1.0)];
+
+/* Passinho do Jamal (mirror of web/src/anim/actions.js 'jamal'; timings from the reference video):
+   3 long steps + 2 quick ones, then the same mirrored = one loop. */
+pub const JAMAL_LOOP: f32 = 5.45;
+pub const JAMAL_REPS: f32 = 2.0;
+/// step start times inside the loop (the sides alternate, the first leans to the screen left)
+pub const JAMAL_STEPS: [f32; 10] = [0.0, 0.6, 1.3, 1.95, 2.32, 2.62, 3.42, 4.05, 4.8, 5.12];
+
+pub struct JamalPhase {
+    pub step: usize,
+    /// +1 = leaning to the screen left, -1 = screen right (smooth change of side)
+    pub m: f32,
+    pub bounce: f32,
+    pub env: f32,
+}
+
+pub fn jamal_phase(t: f32) -> JamalPhase {
+    let dur = JAMAL_LOOP * JAMAL_REPS;
+    let rep = (t / JAMAL_LOOP).floor().min(JAMAL_REPS - 1.0).max(0.0);
+    let u = t - rep * JAMAL_LOOP;
+    let i = JAMAL_STEPS.iter().rposition(|&a| u >= a).unwrap_or(0);
+    let (a, b) = (JAMAL_STEPS[i], JAMAL_STEPS.get(i + 1).copied().unwrap_or(JAMAL_LOOP));
+    let side = if i % 2 == 0 { 1.0 } else { -1.0 };
+    let m = side * (2.0 * smooth(-0.14, 0.14, u - a) - 1.0).max(0.0) * (1.0 - smooth(0.0, 0.14, u - b + 0.14));
+    // long steps bounce twice, quick ones once
+    let n = if b - a > 0.5 { 2.0 } else { 1.0 };
+    let bounce = (PI * n * (u - a) / (b - a)).sin().abs();
+    let env = smooth(0.0, 0.2, t) * (1.0 - smooth(dur - 0.4, dur, t));
+    JamalPhase { step: rep as usize * JAMAL_STEPS.len() + i, m, bounce, env }
+}
+
+fn jamal(t: f32, o: &mut Overrides) {
+    let p = jamal_phase(t);
+    let (m, b) = (p.m * p.env, p.bounce * p.env);
+    o.side = -0.12 * m;
+    o.body_roll = 0.42 * m;
+    o.spin = -0.5 * m;
+    o.lift = 0.14 * b;
+    o.squash = 0.09 * b - 0.1 * (p.env - b);
+    o.body_pitch = 0.1 * (p.env - b);
+    o.head_yaw = 0.3 * m;
+    o.head_pitch = 0.12 * (p.env - 2.0 * b);
+    o.mouth = Some((0.12 + 0.4 * b) * p.env);
+    o.eye_scale = 1.0 + 0.1 * b;
+    o.look = Some((0.0, 0.1));
+}
 
 fn bump(a: f32, b: f32, t: f32) -> f32 {
     smooth(a - 0.08, a + 0.06, t) * (1.0 - smooth(b - 0.06, b + 0.08, t))
@@ -150,11 +202,11 @@ fn danca(t: f32, o: &mut Overrides) {
     let groove = 1.0 - smooth(2.6, 3.0, t);
     let lid = 0.32 * smooth(0.0, 0.11, near) * groove;
     o.mouth = Some(lid * (1.0 - open) + 0.85 * open);
-    o.squash = -0.05 * clap + 0.05 * open;
-    o.lift = 0.04 * open;
+    o.squash = -0.09 * clap + 0.07 * open;
+    o.lift = 0.09 * open + 0.03 * (1.0 - clap) * groove;
     o.head_pitch = 0.07 * clap - 0.14 * open;
-    o.head_yaw = 0.1 * side * open;
-    o.body_roll = 0.07 * side * open;
+    o.head_yaw = 0.18 * side * open;
+    o.body_roll = 0.16 * side * open;
     o.eye_scale = 1.0 + 0.18 * open;
     o.look = Some((0.0, 0.1 + 0.15 * open));
     // 2) hunched, rubbing the hands, eyes up at the camera (2.6 .. 5.1 s)
@@ -166,14 +218,16 @@ fn danca(t: f32, o: &mut Overrides) {
         o.squash += -0.09 * hunch;
         o.head_pitch += hunch * (0.2 + 0.14 * deep);
         o.head_yaw += hunch * 0.04 * rub;
-        o.body_roll += hunch * 0.035 * (t * PI * 2.0 * 2.5).sin();
+        o.body_roll += hunch * 0.09 * (t * PI * 2.0 * 2.5).sin();
         o.shake = 0.1 * hunch;
+        o.body_pitch = 0.12 * hunch;
         o.look = Some((0.08 * (t * 1.7).sin() * hunch, 0.1 + 0.05 * hunch));
     }
-    // 3) leans to the camera, as if reaching for it (5.0 .. 6.9 s)
-    let reach = smooth(5.0, 5.7, t) * (1.0 - smooth(6.45, 6.9, t));
+    // 3) leans to the camera, as if reaching for it (5.0 .. 7.6 s)
+    let reach = smooth(5.0, 5.7, t) * (1.0 - smooth(7.1, 7.6, t));
     if reach > 0.0 {
-        o.body_pitch = 0.3 * reach;
+        o.body_pitch += 0.3 * reach;
+        o.body_roll += -0.16 * reach; // leans away from the stretched arm
         o.head_pitch += -0.16 * reach;
         o.squash += 0.04 * reach;
         o.lift += 0.02 * reach;
@@ -194,7 +248,7 @@ impl Action {
             Kind::Paper => fx.emit("paper"),
             Kind::Gargle => fx.emit("gargle"),
             Kind::Backflip | Kind::Jump | Kind::Sit | Kind::Stand => fx.emit("boing"),
-            Kind::Blink | Kind::No | Kind::Danca => {}
+            Kind::Blink | Kind::No | Kind::Danca | Kind::Jamal => {}
         }
     }
 
@@ -360,6 +414,14 @@ impl Action {
                     fx.emit("clack:7");
                 }
                 danca(t, o);
+            }
+            Kind::Jamal => {
+                let n = jamal_phase(t).step;
+                if n + 1 > self.beat {
+                    self.beat = n + 1;
+                    fx.emit("clack:5");
+                }
+                jamal(t, o);
             }
         }
     }
